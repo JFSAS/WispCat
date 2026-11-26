@@ -50,6 +50,15 @@ func (c *fakeChannel) Members(account, conversation string) (bot.Roster, error) 
 	users, _ := c.Users()
 	return bot.Roster{Users: users, Complete: false, Source: "observed_messages", Nicknames: []string{"Friend"}}, nil
 }
+
+func (c *fakeChannel) CurrentGroupRosterSnapshot(_ context.Context, account, conversation string) (bot.GroupRosterSnapshot, error) {
+	if account != c.Snapshot().Account || conversation != "room" {
+		return bot.GroupRosterSnapshot{}, bot.ErrNotFound
+	}
+	return bot.GroupRosterSnapshot{Scope: "opaque-self", Members: []bot.GroupRosterMember{
+		{Key: "opaque-self", Nickname: "Bot"}, {Key: "opaque-user", Nickname: "Friend"},
+	}}, nil
+}
 func (c *fakeChannel) Conversations() ([]bot.Conversation, error) {
 	return []bot.Conversation{{ID: "friend", Kind: "private", Name: "Friend"}, {ID: "room", Kind: "group", Name: "Group"}}, nil
 }

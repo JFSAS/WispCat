@@ -22,20 +22,35 @@ type groupRosterRequest struct {
 }
 
 type groupRosterResult struct {
-	roster protocol.GroupRoster
+	roster bot.GroupRosterSnapshot
 	err    error
 }
 
 func (a BotAdapter) CurrentGroupRoster(ctx context.Context, account, conversation string) (int, []string, error) {
+	roster, err := a.CurrentGroupRosterSnapshot(ctx, account, conversation)
+	if err != nil {
+		return 0, nil, err
+	}
+	names := make([]string, 0, len(roster.Members))
+	for _, member := range roster.Members {
+		if member.Nickname != "" {
+			names = append(names, member.Nickname)
+		}
+	}
+	sort.Strings(names)
+	return len(roster.Members), names, nil
+}
+
+func (a BotAdapter) CurrentGroupRosterSnapshot(ctx context.Context, account, conversation string) (bot.GroupRosterSnapshot, error) {
 	s := a.Service
 	s.mu.RLock()
 	if !s.mediaScopeLocked() || s.data.Binding != account {
 		s.mu.RUnlock()
-		return 0, nil, bot.ErrScope
+		return bot.GroupRosterSnapshot{}, bot.ErrScope
 	}
 	if s.state != "connected" || s.mode != "online" {
 		s.mu.RUnlock()
-		return 0, nil, bot.ErrUnavailable
+		return bot.GroupRosterSnapshot{}, bot.ErrUnavailable
 	}
 	epoch := s.modeEpoch
 	var room []byte
@@ -44,9 +59,9 @@ func (a BotAdapter) CurrentGroupRoster(ctx context.Context, account, conversatio
 		if err != nil || row.Unavailable || row.Kind != "group" {
 			s.mu.RUnlock()
 			if err != nil {
-				return 0, nil, err
+				return bot.GroupRosterSnapshot{}, err
 			}
-			return 0, nil, bot.ErrNotFound
+			return bot.GroupRosterSnapshot{}, bot.ErrNotFound
 		}
 		room = peer
 	} else {
@@ -54,7 +69,7 @@ func (a BotAdapter) CurrentGroupRoster(ctx context.Context, account, conversatio
 	}
 	s.mu.RUnlock()
 	if !protocol.IsGroup(room) {
-		return 0, nil, bot.ErrNotFound
+		return bot.GroupRosterSnapshot{}, bot.ErrNotFound
 	}
 
 	ctx, cancel := context.WithTimeout(ctx, 6*time.Second)
@@ -64,17 +79,13 @@ func (a BotAdapter) CurrentGroupRoster(ctx context.Context, account, conversatio
 	case s.groupRosterRequests <- req:
 		s.signal()
 	default:
-		return 0, nil, bot.ErrUnavailable
+		return bot.GroupRosterSnapshot{}, bot.ErrUnavailable
 	}
 	select {
 	case <-ctx.Done():
-		return 0, nil, ctx.Err()
+		return bot.GroupRosterSnapshot{}, ctx.Err()
 	case result := <-req.result:
-		if result.err != nil {
-			return 0, nil, result.err
-		}
-		sort.Strings(result.roster.Names)
-		return result.roster.Count, result.roster.Names, nil
+		return result.roster, result.err
 	}
 }
 
@@ -101,6 +112,16 @@ func (s *Service) serveGroupRoster(worker context.Context, epoch uint64) {
 		cancel()
 		s.mu.RLock()
 		stillValid := s.modeEpoch == epoch && s.mediaScopeLocked() && s.data.Binding == req.account
+		var snapshot bot.GroupRosterSnapshot
+		if stillValid && err == nil {
+			snapshot.Scope = s.groupMemberID(req.room, s.data.Session.Bootstrap.Username)
+			snapshot.Members = make([]bot.GroupRosterMember, 0, roster.Count)
+			for _, member := range roster.Members {
+				snapshot.Members = append(snapshot.Members, bot.GroupRosterMember{
+					Key: s.groupMemberID(req.room, member.ID), Nickname: member.Nickname,
+				})
+			}
+		}
 		s.mu.RUnlock()
 		if !stillValid {
 			req.result <- groupRosterResult{err: bot.ErrScope}
@@ -114,7 +135,7 @@ func (s *Service) serveGroupRoster(worker context.Context, epoch uint64) {
 				slog.Warn("WeChat group roster read failed", "error_type", fmt.Sprintf("%T", err))
 			}
 		}
-		req.result <- groupRosterResult{roster: roster, err: err}
+		req.result <- groupRosterResult{roster: snapshot, err: err}
 	default:
 	}
 }

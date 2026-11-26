@@ -70,6 +70,7 @@ func (r *Runtime) Actions() []Action {
 		{"get_group_member_info", "groups", "Observed group member information; authority/roster completeness unknown", true, []string{"group_id", "user_id"}},
 		{"wechat_get_observed_group_members", "groups", "Nicknames recorded for observed group members; historical and incomplete", true, []string{"group_id"}},
 		{"wechat_get_group_roster", "groups", "Current group roster and headcount from WeChat", true, []string{"group_id"}},
+		{"wechat_get_group_roster_snapshot", "groups", "Complete group roster with opaque scoped identities", true, []string{"group_id"}},
 		{"get_stranger_info", "contacts", "Known user information", true, []string{"user_id"}}, {"get_msg", "messages", "Read an observed message or delivery", true, []string{"message_id"}},
 		{"send_msg", "messages", "Send text, mentions and bounded image/file parts", false, []string{"message"}}, {"send_private_msg", "messages", "Send a private message", false, []string{"user_id", "message"}}, {"send_group_msg", "messages", "Send a group message", false, []string{"group_id", "message"}},
 		{"get_image", "media", "Download a received image and resolve a bounded media URL", true, []string{"file"}},
@@ -189,7 +190,7 @@ func (r *Runtime) invoke(ctx context.Context, q Request, sink func(any) error) R
 		return r.invokeStream(ctx, q, snap, sink)
 	}
 	switch q.Action {
-	case "wechat_get_observed_group_members", "wechat_get_group_roster":
+	case "wechat_get_observed_group_members", "wechat_get_group_roster", "wechat_get_group_roster_snapshot":
 		const pageSize = 15
 		group, e := paramID(q.Params, "group_id")
 		if e != nil {
@@ -208,6 +209,26 @@ func (r *Runtime) invoke(ctx context.Context, q Request, sink func(any) error) R
 		}
 		if !ok {
 			return fail(100, "group_unavailable")
+		}
+		if q.Action == "wechat_get_group_roster_snapshot" {
+			reader, ok := r.Channel.(bot.GroupRosterSnapshotReader)
+			if !ok {
+				return fail(1404, "group_roster_not_supported")
+			}
+			roster, e := reader.CurrentGroupRosterSnapshot(ctx, snap.Account, ref.Key)
+			if e != nil {
+				return channelFailure(e, 100, "group_roster_unavailable")
+			}
+			for i := range roster.Members {
+				name := []rune(roster.Members[i].Nickname)
+				if len(name) > 60 {
+					roster.Members[i].Nickname = string(name[:60])
+				}
+			}
+			return good(map[string]any{
+				"complete": true, "group_id": group, "scope": roster.Scope,
+				"member_count": len(roster.Members), "members": roster.Members,
+			})
 		}
 		data := map[string]any{"page": page, "page_size": pageSize}
 		var nicknames []string

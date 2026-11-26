@@ -46,6 +46,22 @@ type Membership struct {
 type GroupRosterReader interface {
 	CurrentGroupRoster(context.Context, string, string) (count int, nicknames []string, err error)
 }
+
+type GroupRosterMember struct {
+	Key      string `json:"key"`
+	Nickname string `json:"nickname"`
+}
+
+type GroupRosterSnapshot struct {
+	Scope   string
+	Members []GroupRosterMember
+}
+
+// GroupRosterSnapshotReader returns one complete roster with opaque group-scoped member keys.
+type GroupRosterSnapshotReader interface {
+	CurrentGroupRosterSnapshot(context.Context, string, string) (GroupRosterSnapshot, error)
+}
+
 type Snapshot struct {
 	Error       string `json:"error_category,omitempty"`
 	Account     string `json:"account_id"`

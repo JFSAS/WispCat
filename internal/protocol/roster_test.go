@@ -17,7 +17,7 @@ func TestGroupRosterMustMatchRoomAndContainEveryDistinctMember(t *testing.T) {
 	me := member("self", "Bot", "")
 	other := member("another", "Nickname", "Group Name")
 	got, err := decodeGroupRoster(response(room, 2, me, other), room, []byte("self"))
-	if err != nil || got.Count != 2 || !reflect.DeepEqual(got.Names, []string{"Bot", "Group Name"}) {
+	if err != nil || got.Count != 2 || !reflect.DeepEqual(got.Members, []GroupMember{{ID: []byte("self"), Nickname: "Bot"}, {ID: []byte("another"), Nickname: "Group Name"}}) {
 		t.Fatal(got, err)
 	}
 	for _, invalid := range [][]byte{

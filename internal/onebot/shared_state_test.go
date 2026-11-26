@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/JFSAS/wispcat/pkg/bot"
 )
 
 func TestSharedStatePreservesPriorImportsWithoutLegacyKeys(t *testing.T) {
@@ -319,6 +321,31 @@ func TestObservedMemberListReturnsOnlyNicknamesAndRespectsAccountScope(t *testin
 	c.mu.Unlock()
 	if result = invoke(t, r, action, params); result.Retcode == 0 {
 		t.Fatal("observed member list crossed account scope")
+	}
+}
+
+func TestGroupRosterSnapshotReturnsAllScopedKeysForCurrentGroup(t *testing.T) {
+	r, c := fixture(t)
+	group, err := r.State.ID("account-a", "group", "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const action = "wechat_get_group_roster_snapshot"
+	params := `{"group_id":` + jsonNumber(group) + `}`
+	response := invoke(t, r, action, params)
+	if response.Retcode != 0 {
+		t.Fatal(response)
+	}
+	data := response.Data.(map[string]any)
+	rows := data["members"].([]bot.GroupRosterMember)
+	if data["scope"] != "opaque-self" || data["complete"] != true || data["group_id"] != group || len(rows) != 2 || rows[1].Key != "opaque-user" {
+		t.Fatal(response)
+	}
+	c.mu.Lock()
+	c.snap.Account = "account-b"
+	c.mu.Unlock()
+	if response = invoke(t, r, action, params); response.Retcode == 0 {
+		t.Fatal("snapshot crossed account scope", response)
 	}
 }
 

@@ -8,8 +8,13 @@ import (
 )
 
 type GroupRoster struct {
-	Names []string
-	Count int
+	Members []GroupMember `json:"-"`
+	Count   int
+}
+
+type GroupMember struct {
+	ID       []byte `json:"-"`
+	Nickname string
 }
 
 // GroupRoster reads the current roster using WeChat 4.1.13's command 551.
@@ -56,7 +61,7 @@ func decodeGroupRoster(data, room, self []byte) (GroupRoster, error) {
 	if !ok || count == 0 || count > 2000 || count != uint64(len(items)) || len(body[2]) != len(items) {
 		return GroupRoster{}, ErrWire
 	}
-	result := GroupRoster{Names: make([]string, 0, int(count)), Count: int(count)}
+	result := GroupRoster{Members: make([]GroupMember, 0, int(count)), Count: int(count)}
 	seen := make(map[string]bool, len(items))
 	for _, raw := range items {
 		member, err := Parse(raw)
@@ -68,6 +73,7 @@ func decodeGroupRoster(data, room, self []byte) (GroupRoster, error) {
 			return GroupRoster{}, ErrWire
 		}
 		seen[string(id)] = true
+		entry := GroupMember{ID: bytes.Clone(id)}
 		for _, tag := range []int{3, 2} {
 			name, _ := member.B(tag)
 			if len(name) > 4096 || !utf8.Valid(name) {
@@ -75,10 +81,11 @@ func decodeGroupRoster(data, room, self []byte) (GroupRoster, error) {
 			}
 			nameText := strings.Join(strings.Fields(string(name)), " ")
 			if nameText != "" && nameText != string(id) {
-				result.Names = append(result.Names, nameText)
+				entry.Nickname = nameText
 				break
 			}
 		}
+		result.Members = append(result.Members, entry)
 	}
 	if len(self) == 0 || !seen[string(self)] {
 		return GroupRoster{}, ErrWire

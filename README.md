@@ -41,6 +41,7 @@ WispCat 将微信协议与机器人业务分开：由独立进程维护账号、
 联系人查询使用已同步的资料。`wechat_get_group_roster` 读取当前群的完整成员数和昵称，传入 `group_id`，
 可选 `page`，第一页从 1 开始，每页最多 15 个昵称。`wechat_get_observed_group_members` 提供群消息中
 记录过的成员和昵称，结果标记为 `complete: false`。标准 `get_group_member_list` 尚未适配。
+`wechat_get_group_roster_snapshot` 在一次查询中返回完整的成员快照和群内稳定的匿名标识，可用于判断成员变动。
 引用／撤回、语音视频和群管理尚未实现。
 不支持的操作会明确拒绝。图片传输与模型识图是两层能力，实际效果还取决于下游框架和模型；
 真实微信图片到模型再回复的完整链路尚未完成验收。
