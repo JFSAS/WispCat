@@ -290,6 +290,38 @@ func TestObservedMemberInfoDoesNotInventAuthorityOrCompleteRoster(t *testing.T) 
 	}
 }
 
+func TestObservedMemberListReturnsOnlyNicknamesAndRespectsAccountScope(t *testing.T) {
+	r, c := fixture(t)
+	group, err := r.State.ID("account-a", "group", "room")
+	if err != nil {
+		t.Fatal(err)
+	}
+	params := `{"group_id":` + jsonNumber(group) + `}`
+	const action = "wechat_get_observed_group_members"
+	result := invoke(t, r, action, params)
+	if result.Retcode != 0 {
+		t.Fatal(result)
+	}
+	data := result.Data.(map[string]any)
+	names := data["nicknames"].([]string)
+	if len(names) != 1 || names[0] != "Friend" || data["complete"] != false || data["observed_count"] != 1 {
+		t.Fatal("unexpected observed member list", data)
+	}
+	result = invoke(t, r, action, `{"group_id":`+jsonNumber(group)+`,"page":2}`)
+	if result.Retcode != 0 || len(result.Data.(map[string]any)["nicknames"].([]string)) != 0 {
+		t.Fatal("out-of-range page returned names", result)
+	}
+	if result = invoke(t, r, action, `{"group_id":`+jsonNumber(group)+`,"page":0}`); result.Retcode != 1400 {
+		t.Fatal("invalid page accepted", result)
+	}
+	c.mu.Lock()
+	c.snap.Account = "account-b"
+	c.mu.Unlock()
+	if result = invoke(t, r, action, params); result.Retcode == 0 {
+		t.Fatal("observed member list crossed account scope")
+	}
+}
+
 func TestExplicitSelfIDFencesAccountStatus(t *testing.T) {
 	r, c := fixture(t)
 	// Use the actual snapshot identity; the fake's raw ID is deliberately opaque.

@@ -40,7 +40,14 @@ func TestBotObservedRosterUsesCanonicalUserIdentity(t *testing.T) {
 	s := recoveryFixture(t)
 	a := BotAdapter{Service: s}
 	room := []byte("room@chatroom")
-	s.ingestLocked(protocol.SyncResult{Messages: []protocol.Message{{Sender: room, Recipient: s.data.Session.Bootstrap.Username, Content: []byte("friend:\nhello"), Type: 1, Timestamp: 1700000000, ServerID: 1}}})
+	nickname, remark, unobserved := "Friend Nickname", "Private Remark", "Unobserved Contact"
+	s.ingestLocked(protocol.SyncResult{
+		Contacts: []protocol.Contact{
+			{Username: []byte("friend"), Nickname: &nickname, Remark: &remark},
+			{Username: []byte("other"), Nickname: &unobserved},
+		},
+		Messages: []protocol.Message{{Sender: room, Recipient: s.data.Session.Bootstrap.Username, Content: []byte("friend:\nhello"), Type: 1, Timestamp: 1700000000, ServerID: 1}},
+	})
 	roster, err := a.Members(s.data.Binding, s.sessionID(room))
 	if err != nil || roster.Complete || len(roster.Users) != 2 {
 		t.Fatal(roster, err)
@@ -51,6 +58,9 @@ func TestBotObservedRosterUsesCanonicalUserIdentity(t *testing.T) {
 	}
 	if !known[s.sessionID([]byte("friend"))] || !known[s.sessionID(s.data.Session.Bootstrap.Username)] {
 		t.Fatal("group-local IDs escaped observed roster")
+	}
+	if len(roster.Nicknames) != 1 || roster.Nicknames[0] != nickname {
+		t.Fatal("expected only observed nicknames", roster.Nicknames)
 	}
 	if _, err = a.Members("other", s.sessionID(room)); err == nil {
 		t.Fatal("roster crossed account scope")

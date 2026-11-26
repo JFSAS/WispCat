@@ -199,6 +199,7 @@ func (a BotAdapter) Members(account, conversation string) (bot.Roster, error) {
 		}
 		sort.Slice(users, func(i, j int) bool { return users[i].ID < users[j].ID })
 		result.Users, result.Source = users, "observed_history"
+		result.Nicknames = s.rosterNicknamesLocked(users)
 		return result, nil
 	}
 	room, exists := s.groupRoomsLocked()[conversation]
@@ -209,7 +210,35 @@ func (a BotAdapter) Members(account, conversation string) (bot.Roster, error) {
 		result.Users = append(result.Users, bot.User{ID: s.sessionID(raw), Name: s.groupMemberLabelLocked(room, raw)})
 	}
 	sort.Slice(result.Users, func(i, j int) bool { return result.Users[i].ID < result.Users[j].ID })
+	result.Nicknames = s.rosterNicknamesLocked(result.Users)
 	return result, nil
+}
+
+func (s *Service) rosterNicknamesLocked(users []bot.User) []string {
+	own := s.sessionID(s.data.Session.Bootstrap.Username)
+	observed := make(map[string]bool, len(users))
+	for _, user := range users {
+		if user.ID != own {
+			observed[user.ID] = true
+		}
+	}
+	names := []string{}
+	for _, contact := range s.data.Contacts {
+		if contact.Deleted || contact.Nickname == nil {
+			continue
+		}
+		id := s.sessionID(contact.Username)
+		if !observed[id] {
+			continue
+		}
+		name := strings.Join(strings.Fields(*contact.Nickname), " ")
+		if name != "" && name != string(contact.Username) {
+			names = append(names, name)
+			delete(observed, id)
+		}
+	}
+	sort.Strings(names)
+	return names
 }
 func (a BotAdapter) eventLocked(m protocol.Message, sequence uint64) bot.Event {
 	s := a.Service

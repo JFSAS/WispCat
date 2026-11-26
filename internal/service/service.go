@@ -62,6 +62,7 @@ type Service struct {
 	operation                     string
 	authenticateRPC               func(context.Context) error
 	syncRPC                       func(context.Context, uint32) (protocol.SyncResult, error)
+	groupRosterRequests           chan groupRosterRequest
 	checkpointWrite               func(*store.Data) error
 	recoveryWait                  func(context.Context, time.Duration) error
 	failureSink                   func(failureReport)
@@ -72,7 +73,7 @@ type Service struct {
 var runtimeGeneration atomic.Uint64
 
 func New(directory string, interval time.Duration, app string) *Service {
-	return &Service{modeEpoch: runtimeGeneration.Add(1) << 32, directory: directory, source: account.Source{App: app}, interval: interval, state: "starting", sessionState: "unverified", mode: "online", refreshState: "idle", calls: map[string]uint64{}, wake: make(chan struct{}, 1), done: make(chan struct{})}
+	return &Service{modeEpoch: runtimeGeneration.Add(1) << 32, directory: directory, source: account.Source{App: app}, interval: interval, state: "starting", sessionState: "unverified", mode: "online", refreshState: "idle", calls: map[string]uint64{}, wake: make(chan struct{}, 1), done: make(chan struct{}), groupRosterRequests: make(chan groupRosterRequest, 1)}
 }
 func cloneSession(s *protocol.Session) *protocol.Session {
 	if s == nil {
@@ -509,6 +510,9 @@ func (s *Service) run(ctx context.Context) {
 		if err == nil {
 			s.setOperation("download")
 			err = s.downloadQueued(call)
+		}
+		if err == nil {
+			s.serveGroupRoster(call, epoch)
 		}
 		var result protocol.SyncResult
 		if err == nil {

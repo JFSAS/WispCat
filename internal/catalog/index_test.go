@@ -49,7 +49,8 @@ func TestDiscoveryIndexRetainsExecutableMetadataWithoutSchemas(t *testing.T) {
 
 func TestDiscoverySearchAndCategoryFilters(t *testing.T) {
 	result := Search("groups", "  MEMBER  ")
-	if result.Count != 1 || result.Actions[0].Name != "get_group_member_info" || !result.Actions[0].ReadOnly {
+	if result.Count != 2 || result.Actions[0].Name != "get_group_member_info" || !result.Actions[0].ReadOnly ||
+		result.Actions[1].Name != "wechat_get_observed_group_members" || !result.Actions[1].ReadOnly {
 		t.Fatal(result)
 	}
 	if result := Search("messages", "member"); result.Count != 0 || result.Actions == nil {

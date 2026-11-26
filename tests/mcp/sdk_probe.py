@@ -95,16 +95,18 @@ async def run():
                 assert not value.isError and len(value.content)==1 and value.content[0].type=='text'
                 return json.loads(value.content[0].text)
             all_actions=await catalog_call('list_actions',{})
-            assert isinstance(all_actions,list) and len(all_actions)==23
+            assert isinstance(all_actions,list) and len(all_actions)==25
             assert json.loads(data.contents[0].text)==all_actions
             categories=await catalog_call('list_categories',{})
             assert sum(item['count'] for item in categories)==len(all_actions)
             assert [item['category'] for item in categories]==sorted(item['category'] for item in categories)
             found=await catalog_call('search_actions',{'query':'  GROUP_MEMBER  ','category':'groups'})
-            assert found['count']==1 and found['actions'][0]['name']=='get_group_member_info'
+            assert found['count']==2 and [item['name'] for item in found['actions']]==['get_group_member_info','wechat_get_observed_group_members']
             assert found['actions'][0]['category']=='groups' and 'input_schema' not in found['actions'][0]
             group=await catalog_call('get_action',{'name':found['actions'][0]['name']})
             assert group['category']=='groups' and set(group['input_schema']['required'])=={'group_id','user_id'}
+            roster=await catalog_call('get_action',{'name':'wechat_get_group_roster'})
+            assert roster['read_only'] and roster['input_schema']['required']==['group_id'] and 'page' in roster['input_schema']['properties']
             streams=await catalog_call('list_actions',{'category':'streams'})
             assert streams and all(item['category']=='streams' for item in streams)
             assert (await catalog_call('search_actions',{'query':'delete_msg'}))=={'count':0,'actions':[]}

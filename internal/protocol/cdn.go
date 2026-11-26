@@ -55,8 +55,11 @@ func (c *Client) CDNInfo(ctx context.Context, taskID uint32) (CDNDiscovery, erro
 }
 
 func cdnDiscoveryRequest(bootstrap Bootstrap, profile Profile, taskID uint32) []byte {
-	base := Join(Blob(1, []byte{0}), Uint(2, uint64(bootstrap.UIN)), Blob(3, bootstrap.DeviceID[:16]), Uint(4, uint64(int64(int32(profile.Version)))), Blob(5, []byte(profile.DeviceType)), Uint(6, uint64(taskID)))
-	return Blob(1, base)
+	return Blob(1, baseRequest(bootstrap, profile, taskID))
+}
+
+func baseRequest(bootstrap Bootstrap, profile Profile, scene uint32) []byte {
+	return Join(Blob(1, []byte{0}), Uint(2, uint64(bootstrap.UIN)), Blob(3, bootstrap.DeviceID[:16]), Uint(4, uint64(int64(int32(profile.Version)))), Blob(5, []byte(profile.DeviceType)), Uint(6, uint64(scene)))
 }
 
 func DecodeCDNDiscovery(data []byte) (CDNDiscovery, error) {

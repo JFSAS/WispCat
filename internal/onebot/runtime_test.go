@@ -48,7 +48,7 @@ func (c *fakeChannel) Members(account, conversation string) (bot.Roster, error) 
 		return bot.Roster{}, bot.ErrNotFound
 	}
 	users, _ := c.Users()
-	return bot.Roster{Users: users, Complete: false, Source: "observed_messages"}, nil
+	return bot.Roster{Users: users, Complete: false, Source: "observed_messages", Nicknames: []string{"Friend"}}, nil
 }
 func (c *fakeChannel) Conversations() ([]bot.Conversation, error) {
 	return []bot.Conversation{{ID: "friend", Kind: "private", Name: "Friend"}, {ID: "room", Kind: "group", Name: "Group"}}, nil

@@ -68,6 +68,8 @@ func (r *Runtime) Actions() []Action {
 		{"get_version_info", "system", "Runtime and protocol versions", true, nil}, {"get_status", "system", "Channel connection status", true, nil}, {"get_login_info", "account", "Current mapped account identity", true, nil},
 		{"get_friend_list", "contacts", "Known private contacts (cached)", true, nil}, {"get_group_list", "groups", "Known groups (cached)", true, nil}, {"get_group_info", "groups", "Cached group information", true, []string{"group_id"}},
 		{"get_group_member_info", "groups", "Observed group member information; authority/roster completeness unknown", true, []string{"group_id", "user_id"}},
+		{"wechat_get_observed_group_members", "groups", "Nicknames recorded for observed group members; historical and incomplete", true, []string{"group_id"}},
+		{"wechat_get_group_roster", "groups", "Current group roster and headcount from WeChat", true, []string{"group_id"}},
 		{"get_stranger_info", "contacts", "Known user information", true, []string{"user_id"}}, {"get_msg", "messages", "Read an observed message or delivery", true, []string{"message_id"}},
 		{"send_msg", "messages", "Send text, mentions and bounded image/file parts", false, []string{"message"}}, {"send_private_msg", "messages", "Send a private message", false, []string{"user_id", "message"}}, {"send_group_msg", "messages", "Send a group message", false, []string{"group_id", "message"}},
 		{"get_image", "media", "Download a received image and resolve a bounded media URL", true, []string{"file"}},
@@ -85,12 +87,15 @@ func (r *Runtime) Actions() []Action {
 		p["file"] = map[string]any{"type": "string"}
 		p["delivery_id"] = map[string]any{"type": "string"}
 		p["wechat_request_id"] = map[string]any{"type": "string", "maxLength": 128}
+		p["page"] = map[string]any{"type": "integer", "minimum": 1}
 		names := append([]string(nil), v.required...)
 		switch v.name {
 		case "wechat_get_delivery_by_request":
 			p["wechat_request_id"] = map[string]any{"type": "string", "minLength": 1, "maxLength": 128, "description": "Original caller key; same 1..128 UTF-8-byte bound as send actions"}
 		case "get_group_member_info":
 			names = []string{"group_id", "user_id", "no_cache"}
+		case "wechat_get_observed_group_members", "wechat_get_group_roster":
+			names = []string{"group_id", "page"}
 		case "send_msg":
 			names = []string{"message", "message_type", "user_id", "group_id", "auto_escape", "wechat_request_id"}
 		case "send_private_msg":
@@ -184,6 +189,60 @@ func (r *Runtime) invoke(ctx context.Context, q Request, sink func(any) error) R
 		return r.invokeStream(ctx, q, snap, sink)
 	}
 	switch q.Action {
+	case "wechat_get_observed_group_members", "wechat_get_group_roster":
+		const pageSize = 15
+		group, e := paramID(q.Params, "group_id")
+		if e != nil {
+			return fail(1400, "invalid_group_id")
+		}
+		page := int64(1)
+		if _, provided := q.Params["page"]; provided {
+			page, e = paramID(q.Params, "page")
+			if e != nil {
+				return fail(1400, "invalid_page")
+			}
+		}
+		ref, ok, e := r.State.resolveChecked(snap.Account, "group", group)
+		if e != nil {
+			return fail(1500, "state_unavailable")
+		}
+		if !ok {
+			return fail(100, "group_unavailable")
+		}
+		data := map[string]any{"page": page, "page_size": pageSize}
+		var nicknames []string
+		if q.Action == "wechat_get_group_roster" {
+			reader, ok := r.Channel.(bot.GroupRosterReader)
+			if !ok {
+				return fail(1404, "group_roster_not_supported")
+			}
+			count, names, e := reader.CurrentGroupRoster(ctx, snap.Account, ref.Key)
+			if e != nil {
+				return channelFailure(e, 100, "group_roster_unavailable")
+			}
+			data["member_count"], data["complete"], data["source"] = count, true, "wechat"
+			nicknames = names
+		} else {
+			roster, e := r.Channel.Members(snap.Account, ref.Key)
+			if e != nil {
+				return channelFailure(e, 100, "group_unavailable")
+			}
+			count := 0
+			for _, user := range roster.Users {
+				if user.ID != snap.Self.ID {
+					count++
+				}
+			}
+			data["observed_count"], data["complete"], data["source"] = count, false, roster.Source
+			nicknames = roster.Nicknames
+		}
+		names := []string{}
+		start := (page - 1) * pageSize
+		if start < int64(len(nicknames)) {
+			names = append(names, nicknames[start:min(start+pageSize, int64(len(nicknames)))]...)
+		}
+		data["nicknames"], data["named_count"] = names, len(nicknames)
+		return good(data)
 	case "get_group_member_info":
 		group, e := paramID(q.Params, "group_id")
 		if e != nil {

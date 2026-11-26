@@ -32,11 +32,19 @@ type Roster struct {
 	Users    []User `json:"users"`
 	Complete bool   `json:"complete"`
 	Source   string `json:"source"`
+	// Nicknames contains displayable aliases for observed users other than self.
+	// It excludes private contact remarks and identifiers used as fallback labels.
+	Nicknames []string `json:"-"`
 }
 type Membership struct {
 	User     User   `json:"user"`
 	Complete bool   `json:"complete"`
 	Source   string `json:"source"`
+}
+
+// GroupRosterReader is supported by live channels that can fetch a full roster.
+type GroupRosterReader interface {
+	CurrentGroupRoster(context.Context, string, string) (count int, nicknames []string, err error)
 }
 type Snapshot struct {
 	Error       string `json:"error_category,omitempty"`

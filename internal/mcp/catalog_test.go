@@ -90,7 +90,7 @@ func TestMCPCatalogDiscoveryAcrossModesWithoutExecution(t *testing.T) {
 			s.send(catalogRPC(4, "search_actions", `{"query":"  GROUP_MEMBER  ","category":"groups"}`))
 			var found catalog.SearchResult
 			catalogPayload(t, s.next(), false, &found)
-			if found.Count != 1 || found.Actions[0].Name != "get_group_member_info" {
+			if found.Count != 2 || found.Actions[0].Name != "get_group_member_info" || found.Actions[1].Name != "wechat_get_observed_group_members" {
 				t.Fatal(found)
 			}
 			s.send(catalogRPC(5, "get_action", `{"name":"get_group_member_info"}`))

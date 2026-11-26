@@ -51,6 +51,9 @@ func TestDirectoryRetainsOldPrivateGroupMemberAndMentionAfterCompaction(t *testi
 	if err != nil || roster.Complete {
 		t.Fatal(roster, err)
 	}
+	if len(roster.Nicknames) != 1 || roster.Nicknames[0] != nick {
+		t.Fatal("observed nickname disappeared", roster.Nicknames)
+	}
 	found := false
 	for _, member := range roster.Users {
 		if member.ID == friend && member.Name == nick {
